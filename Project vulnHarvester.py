@@ -11,6 +11,17 @@ import csv, html, os, time, webbrowser
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 import requests
+import argparse
+
+#--- versionshantering till argparse ---
+VERSION = "0.1"
+
+def parse_args():
+    parser = argparse.ArgumentParser(
+        description="Hämtar CISA KEV (3 dagar) och kritiska NVD-CVE:er (7 dagar) och skapar CSV/HTML-rapport." #Help skapas automatiskt av python
+    )
+    parser.add_argument("--version", action="version", version=f"%(prog)s {VERSION}")
+    return parser.parse_args()
 
 # --- Inställningar ---
 CISA_DAYS = 3          # Antal dagar bakåt för CISA KEV
@@ -278,6 +289,7 @@ def generate_reports(rows):
 
 
 def main():
+    parse_args() #kollar flaggor
     """Kör hela flödet: hämta -> slå ihop -> skapa rapporter."""
     try:
         rows = merge_vulnerabilities(get_cisa_kev(), get_nist_cves())

@@ -1,4 +1,13 @@
-kev_report.csv
-kev_report.html
+# Python virtual environment
+.venv/
+venv/
+
+# Python cache
 __pycache__/
 *.pyc
+
+# Generated reports
+kev_report.csv
+kev_report.html
+vuln_report.csv
+vuln_report.html
