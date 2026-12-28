@@ -152,4 +152,4 @@ Projektet är avsett för informationsinhämtning och prioritering av offentligt
 
 ## AI Användnig
 Se länkad fil.
-- [AI Usage](AI-Usage.md) – AI Dokumentation
+- [AI Usage](AI-USAGE.md) – AI Dokumentation
