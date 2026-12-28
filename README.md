@@ -150,6 +150,6 @@ Det kan saknas matchande poster under tidsperioderna. Kontrollera också datum, 
 
 Projektet är avsett för informationsinhämtning och prioritering av offentligt dokumenterade sårbarheter. Verifiera alltid uppgifterna mot originalkällorna och bedöm om en sårbarhet faktiskt berör din miljö innan du vidtar åtgärder.
 
-## Licens
-
-Se projektets `LICENSE`-fil om en sådan finns. Ingen licens har angetts i den tillhandahållna koden.
+## AI Användnig
+Se länkad fil.
+- [AI Usage](AI-Usage.md) – AI Dokumentation
