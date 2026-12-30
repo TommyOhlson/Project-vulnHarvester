@@ -204,3 +204,8 @@ Se länkad fil.
 
 ## Flödesschema
 ![Flödesschema](images/diagram_vuln.png)
+
+## Skärmdumpar
+![skärmdump körs](images/dump_run.png)
+
+![skärmdump körs](images/dump_web.png)
