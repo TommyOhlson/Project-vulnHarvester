@@ -67,6 +67,16 @@ python3 vulnHarvester.py --version
 
 Versionen som anges i koden är **0.1**. Skriptet har inga andra definierade kommandoradsflaggor.
 
+### Viktigt – rapportfiler och Excel
+
+Rapportfilerna `vuln_report.csv` och `vuln_report.html` genereras på nytt vid varje körning.
+
+**CSV-filen får inte vara öppen i Excel samtidigt som vulnHarvester körs.**
+
+Om CSV-filen är öppen i Excel kan Windows låsa filen för skrivning. Programmet kan då inte uppdatera rapporten och ett `PermissionError` kan uppstå.
+
+Stäng därför eventuella öppna rapportfiler i Excel innan du startar en ny körning av vulnHarvester.
+
 ### Valfri NVD API-nyckel
 
 Skriptet läser miljövariabeln `NVD_API_KEY`:
