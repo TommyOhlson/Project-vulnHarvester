@@ -232,3 +232,30 @@ Prioritera i följande ordning:
 6. Effektivitet och bekvämlighet.
 
 Föreslå gärna förbättringar, men ta aldrig egna initiativ som ändrar uppgiftens omfattning eller projektets inriktning.
+
+# 14. Agent Skills och PR-redovisning
+
+Projektets återanvändbara Agent Skills finns i `skills/`.
+
+- Använd `security-review` vid säkerhetsrelaterade ändringar och som granskning inför PR när det är relevant.
+- Använd `test-verification` vid funktionella ändringar och inför PR när det är relevant.
+- Läs respektive `SKILL.md` innan skillen tillämpas.
+- Redovisa i PR vilka skills som faktiskt tillämpats, vad de granskade och hur resultatet verifierats.
+- Hitta inte på testresultat. Skilj tydligt mellan genomförda, misslyckade och ej körda tester.
+- Om en skill inte är relevant ska det anges kort i PR-beskrivningen.
+
+## 15. Projektets arbetsregler gäller fortfarande
+
+- Projektet ska vara plattformsoberoende och Python-baserat.
+- Föreslå gärna förbättringar, men genomför inte större eller orelaterade ändringar utan godkännande.
+- Agenten får skapa och arbeta i egna brancher, men får aldrig ändra `main`.
+- Agenten får aldrig pusha själv. Användaren ansvarar för push och beslut om PR.
+
+## 16. Git-konflikter
+
+- Om en merge, rebase eller annan Git-operation leder till konflikter ska du avbryta och meddela användaren.
+- Försök aldrig lösa konflikter automatiskt utan användarens uttryckliga godkännande.
+- Skriv inte över användarens ändringar.
+- Förklara vilka filer som har konflikter och vad alternativen innebär.
+- Vänta på användarens instruktion innan du fortsätter.
+- Använd aldrig `git reset --hard`, `git checkout --` eller motsvarande destruktiva kommandon för att försöka lösa konflikter.
