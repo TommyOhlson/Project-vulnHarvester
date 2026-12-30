@@ -14,6 +14,8 @@ Projekt: [TommyOhlson/Project-vulnHarvester](https://github.com/TommyOhlson/Proj
 - Sorterar resultatet efter CVSS-poäng och därefter datum, fallande.
 - Skapar `vuln_report.csv` och `vuln_report.html`.
 - Försöker öppna HTML-rapporten automatiskt i standardwebbläsaren.
+- Ger ett tydligt felmeddelande vid nätverks- och DNS-fel, med uppgift om vilken källa som inte kunde nås.
+- Avslutar med exitkod `1` vid fel och `0` vid lyckad körning, vilket gör att schemalagda körningar kan upptäcka misslyckanden.
 
 > **Observera:** Filtreringen av fysisk nätverksutrustning görs för NVD-posterna, **inte** för CISA KEV-posterna. CISA-poster saknar också CVSS-poäng i den ursprungliga hämtningen, om de inte kompletteras genom en matchande NVD-post.
 
@@ -69,7 +71,7 @@ Versionen som anges i koden är **0.1**. Skriptet har inga andra definierade kom
 
 ### Viktigt – rapportfiler och Excel
 
-Rapportfilerna `vuln_report.csv` och `vuln_report.html` genereras på nytt vid varje körning.
+Rapportfilerna `vuln_report.csv` och `vuln_report.html` genereras på nytt vid varje lyckad körning. Om körningen misslyckas, till exempel på grund av saknad internetanslutning eller DNS-fel, skrivs inga nya rapporter och tidigare filer ligger kvar oförändrade – de kan då vara inaktuella.
 
 **CSV-filen får inte vara öppen i Excel samtidigt som vulnHarvester körs.**
 
@@ -139,16 +141,52 @@ Rapporterna innehåller kolumnerna:
 - CVSS och produktinformation kan saknas i rapporten.
 - CPE-baserad filtrering är inte heltäckande.
 - En API-nyckel ökar inte automatiskt antalet träffar, utan påverkar främst anropsbegränsningar.
-- Vid nätverksfel eller vissa datafel skriver skriptet ett felmeddelande. I den visade versionen sätts ingen särskild felkod vid dessa fångade undantag.
+- Vid nätverksfel eller vissa datafel skriver skriptet ett felmeddelande och avslutar med exitkod `1`. Vid lyckad körning är exitkoden `0`.
 - Resultatet påverkas av när källorna uppdateras och när skriptet körs.
 
 ## Felsökning
+
+### Ingen internetanslutning eller DNS-fel
+
+Om datorn saknar internetanslutning, har problem med DNS eller står bakom en otillgänglig VPN/proxy avbryts körningen. Programmet visar vilken källa som inte kunde nås, en hänvisning till internetanslutning/DNS samt en teknisk felrad för felsökning. Exempel:
+
+```text
+Kan inte nå CISA KEV (www.cisa.gov): kontrollera internetanslutningen och DNS-inställningarna.
+Tekniskt fel: HTTPSConnectionPool(host='www.cisa.gov', port=443): Max retries exceeded with url: /sites/default/files/feeds/known_exploited_vulnerabilities.json (Caused by NameResolutionError("HTTPSConnection(host='www.cisa.gov', port=443): Failed to resolve 'www.cisa.gov' ([Errno 11001] getaddrinfo failed)"))
+Ingen rapport uppdaterades. Befintliga rapportfiler (vuln_report.csv, vuln_report.html) kan vara inaktuella.
+```
+
+Vanliga orsaker och vad du ska kontrollera:
+
+1. **Internetanslutning** – kontrollera att datorn är ansluten till nätet och att andra webbplatser fungerar.
+2. **DNS-uppslag** – prova att slå upp värdnamnen:
+   ```bash
+   nslookup www.cisa.gov
+   nslookup services.nvd.nist.gov
+   ```
+   På Windows kan du rensa DNS-cachen och försöka igen:
+   ```powershell
+   ipconfig /flushdns
+   ```
+3. **VPN, proxy och brandvägg** – koppla från VPN eller kontrollera företagets proxy- och brandväggsregler om sådana används.
+4. **Alternativt nätverk** – testa att köra programmet från ett annat nätverk för att avgöra om felet är lokalt.
+
+Observera:
+
+- **Exitkod `1`** returneras vid DNS-/anslutningsfel (och andra nätverks-/API-fel). Det gör att schemalagda körningar (cron, Task Scheduler, CI) kan upptäcka att körningen misslyckades. Exitkod `0` betyder att rapporten skapades.
+- **Ingen ny rapport skrivs** vid felet. Tidigare `vuln_report.csv` och `vuln_report.html` ligger kvar oförändrade och kan därför vara inaktuella – kör programmet igen när anslutningen fungerar.
+- **Känsliga uppgifter** som `NVD_API_KEY` och `apiKey` maskeras som `***` i den tekniska feltexten.
+
+### Övriga fel
 
 **`ModuleNotFoundError: No module named 'requests'`**  
 Installera paketet med `python3 -m pip install requests` i den Python-miljö du använder.
 
 **`Nätverks/API-fel`**  
-Kontrollera internetanslutningen, API-tillgängligheten och eventuella anropsbegränsningar. Prova vid behov en NVD API-nyckel.
+Servern svarade med ett HTTP-fel (t.ex. 404 eller 500) eller anropet tog för lång tid. Kontrollera API-tillgängligheten och eventuella anropsbegränsningar. Prova vid behov en NVD API-nyckel.
+
+**`Fel vid behandling av API-data`**  
+API-svaret hade ett oväntat format. Försök igen senare och kontrollera om källornas API har ändrats.
 
 **Rapporten innehåller inga sårbarheter**  
 Det kan saknas matchande poster under tidsperioderna. Kontrollera också datum, urval och API-svar.
