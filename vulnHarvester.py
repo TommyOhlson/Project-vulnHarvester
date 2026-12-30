@@ -7,21 +7,22 @@ Hämtar två källor och skapar en sammanställd rapport (CSV + HTML):
 
 Fysisk nätverksutrustning filtreras bort med hjälp av CPE (part "h") och produktnamn.
 """
-import csv, html, os, time, webbrowser
+import csv, html, os, re, sys, time, webbrowser
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
+from urllib.parse import urlparse
 import requests
 import argparse
 
 #--- versionshantering till argparse ---
 VERSION = "0.1"
 
-def parse_args():
+def parse_args(argv=None):
     parser = argparse.ArgumentParser(
         description="Hämtar CISA KEV (3 dagar) och kritiska NVD-CVE:er (7 dagar) och skapar CSV/HTML-rapport." #Help skapas automatiskt av python
     )
     parser.add_argument("--version", action="version", version=f"%(prog)s {VERSION}")
-    return parser.parse_args()
+    return parser.parse_args(argv)
 
 # --- Inställningar ---
 CISA_DAYS = 3          # Antal dagar bakåt för CISA KEV
@@ -31,6 +32,9 @@ NIST_URL = "https://services.nvd.nist.gov/rest/json/cves/2.0"
 RESULTS_PER_PAGE = 2000  # Max antal resultat per NVD-anrop (API-gräns)
 TIMEOUT = 30             # Timeout i sekunder för HTTP-anrop
 NVD_API_KEY = os.getenv("NVD_API_KEY")  # Valfri API-nyckel från miljövariabel (ger högre takt)
+
+CSV_FILENAME = "vuln_report.csv"
+HTML_FILENAME = "vuln_report.html"
 
 # Nyckelord som används för att känna igen fysisk nätverksutrustning.
 # Matchningen görs mot produktnamnet i CPE-poster.
@@ -48,11 +52,37 @@ HEADERS = ["CVE", "Source", "Vendor", "Product", "Vulnerability", "CVSS", "Sever
            "PublishedDate", "DateAdded", "DueDate", "RansomwareUse", "NVD_URL"]
 
 
-def get_json(url, params=None, headers=None):
+class SourceUnreachableError(Exception):
+    """Nätverks-/DNS-fel vid hämtning från en specifik källa."""
+
+    def __init__(self, source, url, original):
+        self.source = source
+        self.url = url
+        self.host = urlparse(url).hostname or url
+        self.original = original
+        super().__init__(f"Kan inte nå {source} ({self.host}): {original}")
+
+
+def sanitize_error_text(text):
+    """Tar bort hemligheter (t.ex. NVD_API_KEY) ur teknisk feltext före utskrift."""
+    sanitized = str(text)
+    if NVD_API_KEY:
+        sanitized = sanitized.replace(NVD_API_KEY, "***")
+    # Dölj eventuella apiKey-parametrar eller -huvuden som kan följa med i feltexten.
+    sanitized = re.sub(r"(?i)(apikey\s*[=:]\s*['\"]?)[^&'\"\s,)\]]+", r"\1***", sanitized)
+    sanitized = re.sub(r"(?i)(authorization\s*[:=]\s*['\"]?(?:bearer\s+)?)[^\s'\",)]+", r"\1***", sanitized)
+    return sanitized
+
+
+def get_json(url, params=None, headers=None, source=None):
     """Hämtar en URL och returnerar svaret som JSON (Python-dict/lista)."""
-    r = requests.get(url, params=params, headers=headers, timeout=TIMEOUT)
-    r.raise_for_status()  # Ger fel om servern svarar med t.ex. 404/500
-    return r.json()
+    try:
+        r = requests.get(url, params=params, headers=headers, timeout=TIMEOUT)
+        r.raise_for_status()  # Ger fel om servern svarar med t.ex. 404/500
+        return r.json()
+    except (requests.exceptions.ConnectionError, requests.exceptions.Timeout) as e:
+        # DNS-fel (NameResolutionError) och andra anslutningsfel hamnar här.
+        raise SourceUnreachableError(source or url, url, e) from e
 
 
 def english_description(cve):
@@ -117,7 +147,7 @@ def get_cisa_kev():
     today = date.today()
     start = today - timedelta(days=CISA_DAYS - 1)  # t.ex. 3 dagar = idag + 2 dagar bakåt
     rows = []
-    for v in get_json(CISA_URL).get("vulnerabilities", []):
+    for v in get_json(CISA_URL, source="CISA KEV").get("vulnerabilities", []):
         cve_id = v.get("cveID", "")
         try:
             added = date.fromisoformat(v.get("dateAdded", ""))  # Datumformat: YYYY-MM-DD
@@ -149,7 +179,7 @@ def get_nist_cves():
     rows, total = [], None
     # Paginering: hämta sida för sida tills alla resultat är behandlade
     while total is None or params["startIndex"] < total:
-        data = get_json(NIST_URL, params=params, headers=headers)
+        data = get_json(NIST_URL, params=params, headers=headers, source="NIST NVD")
         total = data.get("totalResults", 0)
         vulns = data.get("vulnerabilities", [])
 
@@ -230,8 +260,8 @@ def merge_vulnerabilities(cisa_rows, nist_rows):
 
 def generate_reports(rows):
     """Skriver resultatet till CSV och HTML, och öppnar HTML-rapporten i webbläsaren."""
-    csv_path = Path("vuln_report.csv")
-    html_path = Path("vuln_report.html")
+    csv_path = Path(CSV_FILENAME)
+    html_path = Path(HTML_FILENAME)
 
     # Skriv CSV (utf-8-sig ger bra kompatibilitet med Excel på svenska system)
     with csv_path.open("w", newline="", encoding="utf-8-sig") as f:
@@ -288,20 +318,39 @@ def generate_reports(rows):
     webbrowser.open(html_path.resolve().as_uri())  # Öppna rapporten i webbläsaren
 
 
-def main():
-    parse_args() #kollar flaggor
-    """Kör hela flödet: hämta -> slå ihop -> skapa rapporter."""
+def _print_stale_report_warning():
+    print(f"Ingen rapport uppdaterades. Befintliga rapportfiler ({CSV_FILENAME}, {HTML_FILENAME}) kan vara inaktuella.")
+
+
+def main(argv=None):
+    """Kör hela flödet: hämta -> slå ihop -> skapa rapporter.
+
+    Returnerar 0 vid lyckad körning och 1 vid fel, så att schemalagda körningar
+    (cron, Task Scheduler, CI) kan upptäcka misslyckanden via exitkoden.
+    """
+    parse_args(argv)  # kollar flaggor
     try:
         rows = merge_vulnerabilities(get_cisa_kev(), get_nist_cves())
         generate_reports(rows)
+        return 0
+    except SourceUnreachableError as e:
+        # Tydligt meddelande för det vanligaste felet: saknad internetanslutning/DNS.
+        print(f"Kan inte nå {e.source} ({e.host}): kontrollera internetanslutningen och DNS-inställningarna.")
+        print(f"Tekniskt fel: {sanitize_error_text(e.original)}")
+        _print_stale_report_warning()
+        return 1
     except requests.RequestException as e:
-        # Fångar nätverksfel, timeout, HTTP-fel m.m.
-        print(f"Nätverks/API-fel: {e}")
+        # Fångar övriga nätverksfel, timeout, HTTP-fel m.m.
+        print(f"Nätverks/API-fel: {sanitize_error_text(e)}")
+        _print_stale_report_warning()
+        return 1
     except (ValueError, KeyError) as e:
         # Fångar oväntat dataformat i API-svar
         print(f"Fel vid behandling av API-data: {e}")
+        _print_stale_report_warning()
+        return 1
 
 
 # Gör att main() bara körs när filen startas direkt (inte vid import).
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
