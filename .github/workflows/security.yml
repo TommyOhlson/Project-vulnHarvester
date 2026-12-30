@@ -30,6 +30,9 @@ jobs:
       - name: Run Bandit
         run: bandit -r . -x .git,.venv,venv
 
+      - name: Test failure handling
+        run: exit 1
+
   dependency-audit:
     name: Dependency Vulnerability Scan
     runs-on: ubuntu-latest
